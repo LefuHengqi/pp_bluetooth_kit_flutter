@@ -8,6 +8,7 @@
   "dependencies": {
     "@ohos/flutter_ohos": "file:./har/flutter.har",
 //    "ppsdkkit": "file:..//ppsdkkit",
-    "ppsdkkit": "file:./har/ppsdkkit.har"
+    "ppsdkkit": "file:./har/ppsdkkit.har",
+    "ppcalculatekit": "file:./har/ppcalculatekit.har"
   }
 }

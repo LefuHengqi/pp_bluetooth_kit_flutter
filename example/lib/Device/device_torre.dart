@@ -8,11 +8,13 @@ import '../Common/custom_widgets.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_torre.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
-import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
-import 'package:pp_bluetooth_kit_flutter/model/pp_torre_user_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_wifi_result.dart';
 import 'package:pp_bluetooth_kit_flutter/utils/pp_scale_helper.dart';
+import 'device_setup.dart';
+import 'device_history_page.dart';
+import 'device_member_store.dart';
+import 'measurement_details.dart';
 
 class DeviceTorre extends StatefulWidget {
   final PPDeviceModel device;
@@ -32,21 +34,15 @@ class _DeviceTorreState extends State<DeviceTorre> {
       PPDeviceConnectionState.disconnected;
   double _weightValue = 0;
   String _measurementStateStr = '';
-  Timer? _timer;
-
-  // Impersonate user information
-  final _userID = "12345678";
-  final _memberID = "999999";
+  late final DemoDeviceSetup _setup = DemoDeviceSetup(_updateText);
+  final MeasurementDetailsPresenter _details = MeasurementDetailsPresenter();
+  late final DemoMemberStore _members;
 
   final List<GridItem> _gridItems = [
     GridItem(DeviceMenuType.startMeasure.value),
     GridItem(DeviceMenuType.stopMeasure.value),
-    GridItem(DeviceMenuType.syncUserInfo.value),
-    GridItem(DeviceMenuType.deleteUser.value),
     GridItem(DeviceMenuType.syncTime.value),
     GridItem(DeviceMenuType.changeUnit.value),
-    GridItem(DeviceMenuType.getVisitorHistory.value),
-    GridItem(DeviceMenuType.getUserHistory.value),
     GridItem(DeviceMenuType.getPower.value),
     GridItem(DeviceMenuType.searchWIFI.value),
     GridItem(DeviceMenuType.configNetwork.value),
@@ -66,33 +62,18 @@ class _DeviceTorreState extends State<DeviceTorre> {
   @override
   void initState() {
     final ppDevice = widget.device;
-    PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) async {
+    _members = DemoMemberStore(ppDevice);
+    PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) {
+      if (!mounted) return;
       _connectionStatus = state;
 
       _updateText('connection status：$state');
 
-      // The torre device needs to call "startMeasure" before it can be measured on the scale
       if (state == PPDeviceConnectionState.connected) {
-        PPPeripheralTorre.startMeasure();
-
-        try {
-          await PPPeripheralTorre.selectDeviceUser(_userID, _memberID)
-              .timeout(const Duration(seconds: 3));
-        } on TimeoutException catch (e) {
-          final msg = 'TimeoutException:$e';
-          print(msg);
-          _updateText(msg);
-        } catch (e) {
-          print('exception:$e');
-          _updateText('exception:$e');
-        }
+        _prepareDevice();
+      } else {
+        _setup.disconnected();
       }
-
-      // After the connection is successful, keep alive instructions are sent regularly to keep the device connected for a long time
-      _timer?.cancel();
-      _timer = Timer.periodic(Duration(seconds: 10), (timer) {
-        PPPeripheralTorre.keepAlive();
-      });
 
       if (mounted) {
         setState(() {});
@@ -112,6 +93,7 @@ class _DeviceTorreState extends State<DeviceTorre> {
         case PPMeasurementDataState.completed:
           _measurementStateStr = 'state:completed';
           _updateText(msg);
+          if (mounted) _details.show(context, dataModel, device);
           break;
         case PPMeasurementDataState.measuringHeartRate:
           _measurementStateStr = 'state:measuringHeartRate';
@@ -134,6 +116,26 @@ class _DeviceTorreState extends State<DeviceTorre> {
     super.initState();
   }
 
+  Future<void> _prepareDevice() => _setup.advanced(
+    syncTime: () => PPPeripheralTorre.syncTime(is24Hour: true),
+    syncUser: () async {
+      await _members.load();
+      final member = _members.selected;
+      if (member == null || member.userID.isEmpty || member.memberID.isEmpty) {
+        _updateText('请在成员管理新增并选中成员，填写 User ID 和 Member ID');
+        return false;
+      }
+      return PPPeripheralTorre.syncUserInfo(member);
+    },
+    selectUser: () async {
+      final member = _members.selected;
+      if (member == null || member.userID.isEmpty || member.memberID.isEmpty) return false;
+      return PPPeripheralTorre.selectDeviceUser(member.userID, member.memberID);
+    },
+    startMeasure: PPPeripheralTorre.startMeasure,
+    keepAlive: PPPeripheralTorre.keepAlive,
+  );
+
   Future<void> _handle(String title) async {
     if (_connectionStatus != PPDeviceConnectionState.connected) {
       _updateText('Device Disconnect');
@@ -145,38 +147,19 @@ class _DeviceTorreState extends State<DeviceTorre> {
     try {
       if (title == DeviceMenuType.startMeasure.value) {
         _updateText('startMeasure');
-
+        await _members.load();
+        final member = _members.selected;
+        if (member == null || member.userID.isEmpty || member.memberID.isEmpty) {
+          _updateText('请先在成员管理新增并选中成员');
+          return;
+        }
+        if (!await PPPeripheralTorre.selectDeviceUser(member.userID, member.memberID)
+            .timeout(const Duration(seconds: 3))) {
+          _updateText('选择当前成员失败');
+          return;
+        }
         final ret = await PPPeripheralTorre.startMeasure();
-
-        _updateText('selectDeviceUser-userID:$_userID memberID:$_memberID');
-        await PPPeripheralTorre.selectDeviceUser(_userID, _memberID)
-            .timeout(const Duration(seconds: 3));
-
         _updateText('startMeasure-return:$ret');
-      }
-      if (title == DeviceMenuType.syncUserInfo.value) {
-        _updateText('syncUserInfo');
-
-        final user = PPTorreUserModel(
-            userName: 'Tom',
-            userHeight: 170,
-            age: 20,
-            sex: PPUserGender.male,
-            unitType: PPUnitType.Unit_KG,
-            userID: _userID,
-            memberID: _memberID,
-            pIndex: 2,
-            currentWeight: 45);
-
-        final ret = await PPPeripheralTorre.syncUserInfo(user);
-        _updateText('syncUserInfo-return:$ret');
-      }
-      if (title == DeviceMenuType.deleteUser.value) {
-        _updateText('deleteDeviceUser-userID:$_userID memberID:$_memberID');
-
-        final ret =
-            await PPPeripheralTorre.deleteDeviceUser(_userID, _memberID);
-        _updateText('deleteDeviceUser-return:$ret');
       }
       if (title == DeviceMenuType.stopMeasure.value) {
         _updateText('stopMeasure');
@@ -198,26 +181,6 @@ class _DeviceTorreState extends State<DeviceTorre> {
             ? PPUnitType.Unit_LB
             : PPUnitType.Unit_KG;
         await PPPeripheralTorre.syncUnit(_unit);
-      }
-      if (title == DeviceMenuType.getVisitorHistory.value) {
-        _updateText('fetchTouristsHistoryData');
-        PPPeripheralTorre.fetchTouristsHistoryData(
-            callBack: (dataList, isSuccess) {
-          _updateText('History data count:${dataList.length}');
-          for (PPBodyBaseModel model in dataList) {
-            print('history weight:${model.weight} isSuccess:$isSuccess');
-          }
-        });
-      }
-      if (title == DeviceMenuType.getUserHistory.value) {
-        _updateText('fetchUserHistoryData-userID:$_userID');
-        PPPeripheralTorre.fetchUserHistoryData(_userID,
-            callBack: (dataList, isSuccess) {
-          _updateText('History data count:${dataList.length}');
-          for (PPBodyBaseModel model in dataList) {
-            print('history weight:${model.weight} isSuccess:$isSuccess');
-          }
-        });
       }
       if (title == DeviceMenuType.getPower.value) {
         _updateText('fetchBatteryInfo');
@@ -438,14 +401,18 @@ class _DeviceTorreState extends State<DeviceTorre> {
     _scrollController.dispose();
     PPBluetoothKitManager.stopScan();
     PPBluetoothKitManager.disconnect();
-    _timer?.cancel();
+    _setup.disconnected();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Torre')),
+      appBar: AppBar(title: const Text('Torre'),
+          actions: deviceMoreActions(context, widget.device, members: _members,
+              onMembersClosed: () {
+                if (_connectionStatus == PPDeviceConnectionState.connected) _prepareDevice();
+              })),
       body: Column(
         children: [
           Container(

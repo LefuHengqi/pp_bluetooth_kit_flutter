@@ -69,6 +69,8 @@ flutter:
   assets:
     - config/CF568_BGeneric_ALL_OTA_V109.331.40_20230721.zip
     - config/lefu.config
+    - config/Device.json
+    - config/body_lang_zh.json
   #   - images/a_dot_ham.jpeg
 
   # An image asset can refer to one or more resolution-specific "variants", see

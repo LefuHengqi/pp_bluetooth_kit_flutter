@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 
 import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_apple.dart';
+import 'device_setup.dart';
+import 'device_history_page.dart';
+import 'measurement_details.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
-import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_user.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_wifi_result.dart';
@@ -24,6 +26,8 @@ class DeviceApple extends StatefulWidget {
 }
 
 class _DeviceAppleState extends State<DeviceApple> {
+  late final DemoDeviceSetup _setup = DemoDeviceSetup(_updateText);
+  final MeasurementDetailsPresenter _details = MeasurementDetailsPresenter();
   final ScrollController _gridController = ScrollController();
   final ScrollController _scrollController = ScrollController();
   String _dynamicText = '';
@@ -36,7 +40,6 @@ class _DeviceAppleState extends State<DeviceApple> {
   final List<GridItem> _gridItems = [
     GridItem(DeviceMenuType.syncTime.value),
     GridItem(DeviceMenuType.changeUnit.value),
-    GridItem(DeviceMenuType.fetchHistory.value),
     GridItem(DeviceMenuType.getPower.value),
     GridItem(DeviceMenuType.configNetwork.value),
     GridItem(DeviceMenuType.queryWifiConfig.value),
@@ -47,9 +50,15 @@ class _DeviceAppleState extends State<DeviceApple> {
   void initState() {
     final ppDevice = widget.device;
     PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) {
+      if (!mounted) return;
       _updateText('connection status：$state');
 
       _connectionStatus = state;
+      if (state == PPDeviceConnectionState.connected) {
+        _setup.basic(PPPeripheralApple.syncTime);
+      } else {
+        _setup.disconnected();
+      }
       if (mounted) {
         setState(() {});
       }
@@ -69,6 +78,7 @@ class _DeviceAppleState extends State<DeviceApple> {
           _measurementStateStr = 'state:completed';
 
           _updateText(msg);
+          if (mounted) _details.show(context, dataModel, device);
           break;
         case PPMeasurementDataState.measuringHeartRate:
           _measurementStateStr = 'state:measuringHeartRate';
@@ -116,22 +126,6 @@ class _DeviceAppleState extends State<DeviceApple> {
             userHeight: 170,
             sex: PPUserGender.female);
         await PPPeripheralApple.syncUnit(deviceUser);
-      }
-      if (title == DeviceMenuType.fetchHistory.value) {
-        _updateText('fetchHistoryData');
-        PPPeripheralApple.fetchHistoryData(callBack: (dataList, isSuccess) {
-          _updateText('History data count:${dataList.length}');
-
-          if (isSuccess && dataList.length > 0) {
-            _updateText(
-                'Perform deletion of historical data:deleteHistoryData');
-            PPPeripheralApple.deleteHistoryData();
-          }
-
-          for (PPBodyBaseModel model in dataList) {
-            print('history weight:${model.weight} isSuccess:$isSuccess');
-          }
-        });
       }
       if (title == DeviceMenuType.getPower.value) {
         _updateText('fetchBatteryInfo');
@@ -263,6 +257,7 @@ class _DeviceAppleState extends State<DeviceApple> {
 
   @override
   void dispose() {
+    _setup.disconnected();
     _gridController.dispose();
     _scrollController.dispose();
     PPBluetoothKitManager.stopScan();
@@ -273,7 +268,7 @@ class _DeviceAppleState extends State<DeviceApple> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Apple')),
+      appBar: AppBar(title: const Text('Apple'), actions: deviceMoreActions(context, widget.device)),
       body: Column(
         children: [
           Container(

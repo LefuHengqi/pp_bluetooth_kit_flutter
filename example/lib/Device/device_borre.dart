@@ -7,12 +7,15 @@ import '../Common/Define.dart';
 import '../Common/custom_widgets.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_borre.dart';
+import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_dorre.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
-import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
-import 'package:pp_bluetooth_kit_flutter/model/pp_torre_user_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_wifi_result.dart';
 import 'package:pp_bluetooth_kit_flutter/utils/pp_scale_helper.dart';
+import 'device_setup.dart';
+import 'device_history_page.dart';
+import 'device_member_store.dart';
+import 'measurement_details.dart';
 
 class DeviceBorre extends StatefulWidget {
   final PPDeviceModel device;
@@ -32,19 +35,13 @@ class _DeviceBorreState extends State<DeviceBorre> {
       PPDeviceConnectionState.disconnected;
   double _weightValue = 0;
   String _measurementStateStr = '';
-  Timer? _timer;
-
-  // Impersonate user information
-  final _userID = "12345678";
-  final _memberID = "999999";
+  late final DemoDeviceSetup _setup = DemoDeviceSetup(_updateText);
+  final MeasurementDetailsPresenter _details = MeasurementDetailsPresenter();
+  late final DemoMemberStore _members;
 
   final List<GridItem> _gridItems = [
-    GridItem(DeviceMenuType.syncUserInfo.value),
-    GridItem(DeviceMenuType.deleteUser.value),
     GridItem(DeviceMenuType.syncTime.value),
     GridItem(DeviceMenuType.changeUnit.value),
-    GridItem(DeviceMenuType.getVisitorHistory.value),
-    GridItem(DeviceMenuType.getUserHistory.value),
     GridItem(DeviceMenuType.getPower.value),
     GridItem(DeviceMenuType.searchWIFI.value),
     GridItem(DeviceMenuType.configNetwork.value),
@@ -64,32 +61,18 @@ class _DeviceBorreState extends State<DeviceBorre> {
   @override
   void initState() {
     final ppDevice = widget.device;
-    PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) async {
+    _members = DemoMemberStore(ppDevice);
+    PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) {
+      if (!mounted) return;
       _connectionStatus = state;
 
       _updateText('connection status：$state');
 
       if (state == PPDeviceConnectionState.connected) {
-        try {
-          final ret =
-              await PPPeripheralBorre.selectDeviceUser(_userID, _memberID)
-                  .timeout(const Duration(seconds: 3));
-          print("selectDeviceUser-return:$ret");
-        } on TimeoutException catch (e) {
-          final msg = 'selectDeviceUser - TimeoutException:$e';
-          print(msg);
-          _updateText(msg);
-        } catch (e) {
-          print('exception:$e');
-          _updateText('exception:$e');
-        }
+        _prepareDevice();
+      } else {
+        _setup.disconnected();
       }
-
-      // After the connection is successful, keep alive instructions are sent regularly to keep the device connected for a long time
-      _timer?.cancel();
-      _timer = Timer.periodic(Duration(seconds: 10), (timer) {
-        PPPeripheralBorre.keepAlive();
-      });
 
       if (mounted) {
         setState(() {});
@@ -109,6 +92,7 @@ class _DeviceBorreState extends State<DeviceBorre> {
         case PPMeasurementDataState.completed:
           _measurementStateStr = 'state:completed';
           _updateText(msg);
+          if (mounted) _details.show(context, dataModel, device);
           break;
         case PPMeasurementDataState.measuringHeartRate:
           _measurementStateStr = 'state:measuringHeartRate';
@@ -131,6 +115,34 @@ class _DeviceBorreState extends State<DeviceBorre> {
     super.initState();
   }
 
+  Future<void> _prepareDevice() {
+    final isDorre = widget.device.getDevicePeripheralType() == PPDevicePeripheralType.dorre;
+    return _setup.advanced(
+      syncTime: () => isDorre
+          ? PPPeripheralDorre.syncTime(is24Hour: true)
+          : PPPeripheralBorre.syncTime(is24Hour: true),
+      syncUser: () async {
+        await _members.load();
+        final member = _members.selected;
+        if (member == null || member.userID.isEmpty || member.memberID.isEmpty) {
+          _updateText('请在成员管理新增并选中成员，填写 User ID 和 Member ID');
+          return false;
+        }
+        return isDorre
+            ? PPPeripheralDorre.syncUserInfo(member)
+            : PPPeripheralBorre.syncUserInfo(member);
+      },
+      selectUser: () async {
+        final member = _members.selected;
+        if (member == null || member.userID.isEmpty || member.memberID.isEmpty) return false;
+        return isDorre
+            ? PPPeripheralDorre.selectDeviceUser(member.userID, member.memberID)
+            : PPPeripheralBorre.selectDeviceUser(member.userID, member.memberID);
+      },
+      keepAlive: isDorre ? PPPeripheralDorre.keepAlive : PPPeripheralBorre.keepAlive,
+    );
+  }
+
   Future<void> _handle(String title) async {
     if (_connectionStatus != PPDeviceConnectionState.connected) {
       _updateText('Device Disconnect');
@@ -140,31 +152,6 @@ class _DeviceBorreState extends State<DeviceBorre> {
     final currentDevice = widget.device;
 
     try {
-      if (title == DeviceMenuType.syncUserInfo.value) {
-        _updateText('syncUserInfo');
-
-        final user = PPTorreUserModel(
-            userName: 'Tom',
-            userHeight: 170,
-            age: 20,
-            sex: PPUserGender.male,
-            unitType: PPUnitType.Unit_KG,
-            userID: _userID,
-            memberID: _memberID,
-            pIndex: 2,
-            currentWeight: 45);
-
-        final ret = await PPPeripheralBorre.syncUserInfo(user);
-        _updateText('syncUserInfo-return:$ret');
-      }
-      if (title == DeviceMenuType.deleteUser.value) {
-        _updateText('deleteDeviceUser-userID:$_userID memberID:$_memberID');
-
-        final ret =
-            await PPPeripheralBorre.deleteDeviceUser(_userID, _memberID);
-        _updateText('deleteDeviceUser-return:$ret');
-      }
-
       if (title == DeviceMenuType.syncTime.value) {
         _updateText('syncTime');
 
@@ -178,26 +165,6 @@ class _DeviceBorreState extends State<DeviceBorre> {
             ? PPUnitType.Unit_LB
             : PPUnitType.Unit_KG;
         await PPPeripheralBorre.syncUnit(_unit);
-      }
-      if (title == DeviceMenuType.getVisitorHistory.value) {
-        _updateText('fetchTouristsHistoryData');
-        PPPeripheralBorre.fetchTouristsHistoryData(
-            callBack: (dataList, isSuccess) {
-          _updateText('History data count:${dataList.length}');
-          for (PPBodyBaseModel model in dataList) {
-            print('history weight:${model.weight} isSuccess:$isSuccess');
-          }
-        });
-      }
-      if (title == DeviceMenuType.getUserHistory.value) {
-        _updateText('fetchUserHistoryData-userID:$_userID');
-        PPPeripheralBorre.fetchUserHistoryData(_userID,
-            callBack: (dataList, isSuccess) {
-          _updateText('History data count:${dataList.length}');
-          for (PPBodyBaseModel model in dataList) {
-            print('history weight:${model.weight} isSuccess:$isSuccess');
-          }
-        });
       }
       if (title == DeviceMenuType.getPower.value) {
         _updateText('fetchBatteryInfo');
@@ -416,14 +383,22 @@ class _DeviceBorreState extends State<DeviceBorre> {
     _scrollController.dispose();
     PPBluetoothKitManager.stopScan();
     PPBluetoothKitManager.disconnect();
-    _timer?.cancel();
+    _setup.disconnected();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Borre')),
+      appBar: AppBar(
+          title: Text(widget.device.getDevicePeripheralType() ==
+                  PPDevicePeripheralType.dorre
+              ? 'Dorre'
+              : 'Borre'),
+          actions: deviceMoreActions(context, widget.device, members: _members,
+              onMembersClosed: () {
+                if (_connectionStatus == PPDeviceConnectionState.connected) _prepareDevice();
+              })),
       body: Column(
         children: [
           Container(

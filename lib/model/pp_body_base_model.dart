@@ -132,7 +132,7 @@ class PPBodyBaseModel {
       ..heartRate = json["heartRate"] ?? 0
       ..isOverload = json["isOverload"] ?? false
       ..isPlus = json["isPlus"] ?? true
-      ..measureTime = json["measureTime"] ?? ""
+      ..measureTime = (json["measureTime"] as num?)?.toInt() ?? 0
       ..memberId = json["memberId"] ?? ""
       ..z100KhzLeftArmEnCode = json["z100KhzLeftArmEnCode"] ?? 0
       ..z100KhzLeftLegEnCode = json["z100KhzLeftLegEnCode"] ?? 0

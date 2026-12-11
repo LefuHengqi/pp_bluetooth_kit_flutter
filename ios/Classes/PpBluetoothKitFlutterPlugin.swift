@@ -101,21 +101,27 @@ public class PpBluetoothKitFlutterPlugin: NSObject, FlutterPlugin {
             let appSecret = params?["appSecret"] as? String
             let deviceContent = params?["deviceContent"] as? String
 
-            guard let appKey = appKey else {
-                self.bleManager.loggerStreamHandler?.event?("appKey为空")
+            guard let appKey = appKey, !appKey.isEmpty else {
+                result(FlutterError(code: "SDK_INIT_ARGUMENT", message: "appKey为空", details: nil))
                 return
             }
-            guard let appSecret = appSecret else {
-                self.bleManager.loggerStreamHandler?.event?("appSecret为空")
+            guard let appSecret = appSecret, !appSecret.isEmpty else {
+                result(FlutterError(code: "SDK_INIT_ARGUMENT", message: "appSecret为空", details: nil))
                 return
             }
-            guard let deviceContent = deviceContent else {
-                self.bleManager.loggerStreamHandler?.event?("deviceContent为空")
+            guard let deviceContent = deviceContent, !deviceContent.isEmpty else {
+                result(FlutterError(code: "SDK_INIT_ARGUMENT", message: "deviceContent为空", details: nil))
                 return
             }
 
+            #if DEBUG
+            PPLog.setLogEnable(true)
+            #endif
             PPBluetoothManager.loadDevice(
                 withAppKey: appKey, appSecrect: appSecret, configContent: deviceContent)
+            #if DEBUG
+            PPLog.setLogEnable(false)
+            #endif
             self.bleManager.sendCommonState(true, callBack: result)
 
         } else if method == "setDeviceSetting" {

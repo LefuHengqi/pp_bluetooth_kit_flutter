@@ -7,6 +7,7 @@
   "license": "",
   "dependencies": {
     "pp_bluetooth_kit_flutter": "file:../har/pp_bluetooth_kit_flutter.har",
-    "path_provider_ohos": "file:../har/path_provider_ohos.har"
+    "path_provider_ohos": "file:../har/path_provider_ohos.har",
+    "@ohos/flutter_ohos": "har/flutter.har"
   }
 }

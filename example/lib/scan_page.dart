@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -12,6 +14,7 @@ import 'Device/device_borre.dart';
 import 'Device/device_coconut.dart';
 import 'Device/device_egg.dart';
 import 'Device/device_fish.dart';
+import 'Device/device_forre.dart';
 import 'Device/device_grapes.dart';
 import 'Device/device_hamburger.dart';
 import 'Device/device_ice.dart';
@@ -293,6 +296,13 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   void _handleDeviceTap(PPDeviceModel device, int index) {
+    if (device.getDevicePeripheralType() == PPDevicePeripheralType.dorre &&
+        Platform.operatingSystem == 'ohos') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('当前鸿蒙蓝牙 SDK 尚未提供 Dorre 设备控制'),
+      ));
+      return;
+    }
     switch (device.getDevicePeripheralType()) {
       case PPDevicePeripheralType.apple:
         Navigator.push(
@@ -343,6 +353,7 @@ class _ScanPageState extends State<ScanPage> {
         );
         break;
       case PPDevicePeripheralType.borre:
+      case PPDevicePeripheralType.dorre:
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -357,6 +368,19 @@ class _ScanPageState extends State<ScanPage> {
             builder: (context) => DeviceFish(device: device),
           ),
         );
+        break;
+      case PPDevicePeripheralType.forre:
+        if (Platform.operatingSystem == 'ohos') {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('当前鸿蒙蓝牙 SDK 尚未提供 Forre 设备控制'),
+          ));
+          break;
+        }
+        Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DeviceForre(device: device),
+            ));
         break;
       case PPDevicePeripheralType.hamburger:
         Navigator.push(

@@ -39,6 +39,10 @@ abstract class PPBluetoothKitFlutterPlatform extends PlatformInterface {
     throw UnimplementedError('platformVersion() has not been implemented.');
   }
 
+  Future<Map<String, dynamic>?> fetchBodyFat(Map<String, dynamic> input) {
+    throw UnimplementedError('fetchBodyFat has not been implemented.');
+  }
+
   Future<void> loggerListener(Function(String content) callBack) {
     throw UnimplementedError('stopScan has not been implemented.');
   }

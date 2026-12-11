@@ -245,6 +245,14 @@ fun PPLefuBleConnectManager.syncTime(is24Hour: Boolean, callBack: Result) {
             })
         }
 
+        PPDevicePeripheralType.PeripheralEgg -> {
+            this.eggControl?.sendSyncTime(object : PPBleSendResultCallBack {
+                override fun onResult(sendState: PPScaleSendState?) {
+                    sendCommonState(sendState == PPScaleSendState.PP_SEND_SUCCESS, callBack)
+                }
+            })
+        }
+
         else -> {
             this.loggerStreamHandler?.sendEvent("不支持的设备类型-${currentDevice.getDevicePeripheralType()}")
             sendCommonState(false, callBack)

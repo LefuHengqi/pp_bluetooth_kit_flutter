@@ -8,6 +8,8 @@ import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_fish.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
+import 'package:pp_bluetooth_kit_flutter/channel/pp_bluetooth_kit_flutter_platform_interface.dart';
+import 'device_setup.dart';
 
 class DeviceFish extends StatefulWidget {
   final PPDeviceModel device;
@@ -19,6 +21,7 @@ class DeviceFish extends StatefulWidget {
 }
 
 class _DeviceFishState extends State<DeviceFish> {
+  late final DemoDeviceSetup _setup = DemoDeviceSetup(_updateText);
   final ScrollController _gridController = ScrollController();
   final ScrollController _scrollController = ScrollController();
   String _dynamicText = '';
@@ -37,9 +40,16 @@ class _DeviceFishState extends State<DeviceFish> {
   void initState() {
     final ppDevice = widget.device;
     PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) {
+      if (!mounted) return;
       _updateText('connection status：$state');
 
       _connectionStatus = state;
+      if (state == PPDeviceConnectionState.connected) {
+        _setup.basic(() => PPBluetoothKitFlutterPlatform.instance
+            .syncTime(PPDevicePeripheralType.fish.value));
+      } else {
+        _setup.disconnected();
+      }
       if (mounted) {
         setState(() {});
       }
@@ -127,6 +137,7 @@ class _DeviceFishState extends State<DeviceFish> {
 
   @override
   void dispose() {
+    _setup.disconnected();
     _gridController.dispose();
     _scrollController.dispose();
     PPBluetoothKitManager.stopScan();

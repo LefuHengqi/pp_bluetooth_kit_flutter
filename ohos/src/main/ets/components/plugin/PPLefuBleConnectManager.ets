@@ -800,7 +800,10 @@ export class PPLefuBleConnectManager {
       this.sendCommonState(syncResult, result)
     } else if (this.deviceControl instanceof PPFishDeviceControl) {
       const syncResult = await this.deviceControl.syncTime(systemDateTime.getTime())
-
+      this.sendCommonState(syncResult, result)
+    } else if (this.deviceControl instanceof PPEggDeviceControl) {
+      const syncResult = await this.deviceControl.syncTime(systemDateTime.getTime())
+      this.sendCommonState(syncResult, result)
     } else if (this.deviceControl instanceof PPBananaDeviceControl) {
       // this.deviceControl.syncTime(systemDateTime.getTime())
     } else if (this.deviceControl instanceof PPJambulDeviceControl) {

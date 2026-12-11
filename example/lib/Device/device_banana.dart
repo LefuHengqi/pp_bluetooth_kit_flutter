@@ -8,6 +8,7 @@ import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
 
 import '../Common/custom_widgets.dart';
+import 'measurement_details.dart';
 
 class DeviceBanana extends StatefulWidget {
   final PPDeviceModel device;
@@ -19,6 +20,7 @@ class DeviceBanana extends StatefulWidget {
 }
 
 class _DeviceBananaState extends State<DeviceBanana> {
+  final MeasurementDetailsPresenter _details = MeasurementDetailsPresenter();
   final ScrollController _gridController = ScrollController();
   final ScrollController _scrollController = ScrollController();
   String _dynamicText = '';
@@ -57,6 +59,7 @@ class _DeviceBananaState extends State<DeviceBanana> {
           _measurementStateStr = 'state:completed';
 
           _updateText(msg);
+          if (mounted) _details.show(context, dataModel, device);
           break;
         case PPMeasurementDataState.measuringHeartRate:
           _measurementStateStr = 'state:measuringHeartRate';

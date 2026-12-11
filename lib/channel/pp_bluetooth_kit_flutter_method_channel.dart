@@ -52,6 +52,13 @@ class MethodChannelPpBluetoothKitFlutter extends PPBluetoothKitFlutterPlatform {
   }
 
   @override
+  Future<Map<String, dynamic>?> fetchBodyFat(Map<String, dynamic> input) async {
+    final result = await _bleChannel.invokeMapMethod<String, dynamic>(
+        'fetchBodyFat', input);
+    return result;
+  }
+
+  @override
   Future<void> loggerListener(Function(String content) callBack) async {
     _logSubscription?.cancel();
     _logSubscription = _loggerEvent.receiveBroadcastStream().listen((event) {

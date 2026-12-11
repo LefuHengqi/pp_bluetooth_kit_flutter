@@ -6,6 +6,8 @@ import '../Common/Define.dart';
 import '../Common/custom_widgets.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_coconut.dart';
+import 'device_setup.dart';
+import 'measurement_details.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
@@ -21,6 +23,8 @@ class DeviceCoconut extends StatefulWidget {
 }
 
 class _DeviceCoconutState extends State<DeviceCoconut> {
+  late final DemoDeviceSetup _setup = DemoDeviceSetup(_updateText);
+  final MeasurementDetailsPresenter _details = MeasurementDetailsPresenter();
   final ScrollController _gridController = ScrollController();
   final ScrollController _scrollController = ScrollController();
   String _dynamicText = '';
@@ -42,9 +46,15 @@ class _DeviceCoconutState extends State<DeviceCoconut> {
   void initState() {
     final ppDevice = widget.device;
     PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) {
+      if (!mounted) return;
       _updateText('connection status：$state');
 
       _connectionStatus = state;
+      if (state == PPDeviceConnectionState.connected) {
+        _setup.basic(PPPeripheralCoconut.syncTime);
+      } else {
+        _setup.disconnected();
+      }
       if (mounted) {
         setState(() {});
       }
@@ -63,6 +73,7 @@ class _DeviceCoconutState extends State<DeviceCoconut> {
         case PPMeasurementDataState.completed:
           _measurementStateStr = 'state:completed';
           _updateText(msg);
+          if (mounted) _details.show(context, dataModel, device);
           break;
         case PPMeasurementDataState.measuringHeartRate:
           _measurementStateStr = 'state:measuringHeartRate';
@@ -172,6 +183,7 @@ class _DeviceCoconutState extends State<DeviceCoconut> {
 
   @override
   void dispose() {
+    _setup.disconnected();
     _gridController.dispose();
     _scrollController.dispose();
     PPBluetoothKitManager.stopScan();

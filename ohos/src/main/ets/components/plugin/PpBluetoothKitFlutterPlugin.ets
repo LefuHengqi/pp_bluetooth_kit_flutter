@@ -2,7 +2,12 @@ import { FlutterPlugin, FlutterPluginBinding, MethodCall, MethodCallHandler, Met
 
 import { EventSink } from '@ohos/flutter_ohos/src/main/ets/plugin/common/EventChannel';
 
-import { PPUserGender,PPUserBodyDataType } from 'ppsdkkit/src/main/ets/enums/PPDeviceEnums';
+import { PPUserGender,PPUserBodyDataType, PPDeviceCalculateType } from 'ppsdkkit/src/main/ets/enums/PPDeviceEnums';
+import { PPCalculateInputModel } from 'ppcalculatekit/src/main/ets/PPCalculateInputModel';
+import { PPBodyFatModel } from 'ppcalculatekit/src/main/ets/PPBodyFatModel';
+import { PPBodyDetailModel } from 'ppcalculatekit/src/main/ets/PPBodyDetailModel';
+import { PPBodyDetailInfoModel } from 'ppcalculatekit/src/main/ets/PPBodyDetailInfoModel';
+import { PPBodyFatErrorType } from 'ppcalculatekit/src/main/ets/PPCalculateEnums';
 
 import { PPBluetoothKit } from 'ppsdkkit/src/main/ets/PPBluetoothKit';
 import { PPUserModel } from 'ppsdkkit/src/main/ets/vo/PPUserModel';
@@ -155,6 +160,70 @@ export default class PpBluetoothKitFlutterPlugin implements FlutterPlugin, Metho
 
     if (method == "getPlatformVersion") {
       result.success("HarmonyOS 桥接返回结果");
+    } else if (method == "fetchBodyFat") {
+      try {
+        const user = params.get('user') as Map<string, Object>;
+        const baseModel = params.get('baseModel') as Map<string, Object>;
+        if (!user || !baseModel) {
+          result.error('invalid_arguments', 'user and baseModel are required', null);
+          return;
+        }
+        const type = (baseModel.get('deviceCalcuteType') as number) ?? 0;
+        const is8Electrodes = type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8 ||
+          type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_0 ||
+          type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_1 ||
+          type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_2 ||
+          type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_3 ||
+          type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_4 ||
+          type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_5;
+        const secret = is8Electrodes
+          ? '5ysrzRhvjUsr22Dbg75HCYekLJhKEagy5wdwAVDaidP/4ojNA0MTX1cQgHF5CVuY'
+          : 'xTx022pj4QKQRMYSERGaa4DmcfBlyhfWVho9ca6ISE0nk7nt+DlcXqWrvkpwqQug';
+        const current = this.toCalculateInput(baseModel, user, secret);
+        let fat: PPBodyFatModel;
+        const last = params.get('inputLastModel') as Map<string, Object> | undefined;
+        if (type === PPDeviceCalculateType.PPDeviceCalculateTypeAlternate8_5 && last) {
+          fat = PPBodyFatModel.initSmoothWithLastInputModel(
+            this.toCalculateInput(last, user, secret), current);
+        } else {
+          fat = PPBodyFatModel.initWithInputModel(current);
+        }
+        fat.ppDeviceMac = current.deviceMac ?? '';
+        const detailRows = fat.errorType === PPBodyFatErrorType.PP_ERROR_TYPE_NONE
+          ? PPBodyDetailModel.initWithBodyFatModel(fat).data.lefuBodyData
+            .filter((item: PPBodyDetailInfoModel) => Number.isFinite(item.currentValue) && item.currentValue !== 0)
+            .map((item: PPBodyDetailInfoModel) => ({
+              'key': item.bodyParamKey,
+              'name': item.bodyParamNameString,
+              'value': item.currentValueStr,
+              'unit': item.unit,
+              'standard': item.standardTitle,
+            }))
+          : [];
+        result.success({
+          'detail': detailRows,
+          'bodyFatModel': {
+            'weightKg': fat.ppWeightKg,
+            'bmi': fat.ppBMI > 10000 ? fat.ppBMI / 10000 : fat.ppBMI,
+            'fat': fat.ppFat,
+            'fatKg': fat.ppBodyfatKg,
+            'muscleKg': fat.ppMuscleKg,
+            'watercontent': fat.ppWaterPercentage,
+            'boneKg': fat.ppBoneKg,
+            'protein': fat.ppProteinPercentage,
+            'visceralfat': fat.ppVisceralFat,
+            'metabolize': fat.ppBMR,
+            'heartRate': fat.ppHeartRate,
+            'bodyScore': fat.ppBodyScore,
+            'bodyAge': fat.ppBodyAge,
+            'SDKVersion': fat.ppSDKVersion,
+            'deviceMac': fat.ppDeviceMac,
+            'errorType': fat.errorType,
+          }
+        });
+      } catch (error) {
+        result.error('calculate_failed', String(error), null);
+      }
     } else if (method == "initSDK") {
       const appKey = params.get("appKey") as string;
       const appSecret = params.get("appSecret") as string;
@@ -571,5 +640,40 @@ export default class PpBluetoothKitFlutterPlugin implements FlutterPlugin, Metho
     data.waterRate = record.get("waterRate") as number ?? 0;
 
     return data;
+  }
+
+  private toCalculateInput(base: Map<string, Object>, user: Map<string, Object>, secret: string): PPCalculateInputModel {
+    const num = (key: string): number => (base.get(key) as number) ?? 0;
+    const input = new PPCalculateInputModel({
+      secret: secret,
+      deviceCalculateType: num('deviceCalcuteType'),
+      weight: num('weight'),
+      isPregnantMode: (user.get('isPregnantMode') as boolean) ?? false,
+      isAthleteMode: (user.get('isAthleteMode') as boolean) ?? false,
+      age: (user.get('age') as number) ?? 0,
+      gender: (user.get('sex') as number) ?? 0,
+      height: (user.get('height') as number) ?? 0,
+      deviceMac: (base.get('deviceMac') as string) ?? '',
+      heartRate: num('heartRate'),
+      footLen: num('footLen'),
+      timeInterval: num('timeStamp') / 1000,
+      unit: (user.get('unit') as number) ?? 0,
+      impedance: num('impedance'),
+      impedance100EnCode: num('impedance100EnCode'),
+      bodyAgeMethod: num('bodyAgeMethod'),
+      z20KhzLeftArmEnCode: num('z20KhzLeftArmEnCode'),
+      z20KhzRightArmEnCode: num('z20KhzRightArmEnCode'),
+      z20KhzLeftLegEnCode: num('z20KhzLeftLegEnCode'),
+      z20KhzRightLegEnCode: num('z20KhzRightLegEnCode'),
+      z20KhzTrunkEnCode: num('z20KhzTrunkEnCode'),
+      z100KhzLeftArmEnCode: num('z100KhzLeftArmEnCode'),
+      z100KhzRightArmEnCode: num('z100KhzRightArmEnCode'),
+      z100KhzLeftLegEnCode: num('z100KhzLeftLegEnCode'),
+      z100KhzRightLegEnCode: num('z100KhzRightLegEnCode'),
+      z100KhzTrunkEnCode: num('z100KhzTrunkEnCode'),
+    });
+    input.gender = ((user.get('sex') as number) ?? 0) === 0
+      ? PPUserGender.PPUserGenderFemale : PPUserGender.PPUserGenderMale;
+    return input;
   }
 }

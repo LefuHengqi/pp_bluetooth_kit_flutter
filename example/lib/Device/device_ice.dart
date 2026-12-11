@@ -7,8 +7,10 @@ import '../Common/Define.dart';
 import '../Common/custom_widgets.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_ice.dart';
+import 'device_setup.dart';
+import 'device_history_page.dart';
+import 'measurement_details.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
-import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_wifi_result.dart';
 
@@ -22,6 +24,8 @@ class DeviceIce extends StatefulWidget {
 }
 
 class _DeviceIceState extends State<DeviceIce> {
+  late final DemoDeviceSetup _setup = DemoDeviceSetup(_updateText);
+  final MeasurementDetailsPresenter _details = MeasurementDetailsPresenter();
   final ScrollController _gridController = ScrollController();
   final ScrollController _scrollController = ScrollController();
   String _dynamicText = '';
@@ -35,7 +39,6 @@ class _DeviceIceState extends State<DeviceIce> {
   final List<GridItem> _gridItems = [
     GridItem(DeviceMenuType.syncTime.value),
     GridItem(DeviceMenuType.changeUnit.value),
-    GridItem(DeviceMenuType.fetchHistory.value),
     GridItem(DeviceMenuType.getPower.value),
     GridItem(DeviceMenuType.configNetwork.value),
     GridItem(DeviceMenuType.queryWifiConfig.value),
@@ -55,13 +58,18 @@ class _DeviceIceState extends State<DeviceIce> {
   void initState() {
     final ppDevice = widget.device;
     PPBluetoothKitManager.connectDevice(ppDevice, callBack: (state) {
+      if (!mounted) return;
       _updateText('connection status：$state');
 
-      // After the connection is successful, keep alive instructions are sent regularly to keep the device connected for a long time
       _timer?.cancel();
-      _timer = Timer.periodic(Duration(seconds: 10), (timer) {
-        PPPeripheralIce.keepAlive();
-      });
+      if (state == PPDeviceConnectionState.connected) {
+        _setup.basic(() => PPPeripheralIce.syncTime(is24Hour: true));
+        _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+          PPPeripheralIce.keepAlive();
+        });
+      } else {
+        _setup.disconnected();
+      }
 
       _connectionStatus = state;
       if (mounted) {
@@ -82,6 +90,7 @@ class _DeviceIceState extends State<DeviceIce> {
         case PPMeasurementDataState.completed:
           _measurementStateStr = 'state:completed';
           _updateText(msg);
+          if (mounted) _details.show(context, dataModel, device);
           break;
         case PPMeasurementDataState.measuringHeartRate:
           _measurementStateStr = 'state:measuringHeartRate';
@@ -124,29 +133,6 @@ class _DeviceIceState extends State<DeviceIce> {
             ? PPUnitType.Unit_LB
             : PPUnitType.Unit_KG;
         await PPPeripheralIce.syncUnit(_unit);
-      }
-      if (title == DeviceMenuType.fetchHistory.value) {
-        _updateText('fetchHistoryData');
-        PPPeripheralIce.fetchHistoryData(callBack: (dataList, isSuccess) {
-          _updateText('History data count:${dataList.length} ');
-
-          dataList.forEach((element) {
-            _updateText(
-                'weight:${element.getPpWeightKg()} impedance:${element.z20KhzLeftArmEnCode} ');
-          });
-
-          print('fetchHistoryData History data:${dataList.toString()}');
-
-          if (isSuccess && dataList.length > 0) {
-            _updateText(
-                'Perform deletion of historical data:deleteHistoryData');
-            PPPeripheralIce.deleteHistoryData();
-          }
-
-          for (PPBodyBaseModel model in dataList) {
-            print('history weight:${model.weight} isSuccess:$isSuccess');
-          }
-        });
       }
       if (title == DeviceMenuType.getPower.value) {
         _updateText('fetchBatteryInfo');
@@ -326,6 +312,7 @@ class _DeviceIceState extends State<DeviceIce> {
 
   @override
   void dispose() {
+    _setup.disconnected();
     _gridController.dispose();
     _scrollController.dispose();
     PPBluetoothKitManager.stopScan();
@@ -337,7 +324,7 @@ class _DeviceIceState extends State<DeviceIce> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ice')),
+      appBar: AppBar(title: const Text('Ice'), actions: deviceMoreActions(context, widget.device)),
       body: Column(
         children: [
           Container(

@@ -13,8 +13,9 @@ class PPBluetoothKitManager {
   /// @param appKey    应用唯一标识
   /// @param appSecret 应用安全密钥
   /// @param configContent  配置文件内容(加密内容)
-  static void initSDK(String appKey, String appSecret, String configContent) {
-    PPBluetoothKitFlutterPlatform.instance
+  static Future<void> initSDK(
+      String appKey, String appSecret, String configContent) {
+    return PPBluetoothKitFlutterPlatform.instance
         .initSDK(appKey, appSecret, configContent);
   }
 
